@@ -1,0 +1,582 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Trophy, Skull, RefreshCw, Scroll, Sword } from 'lucide-react';
+
+// --- Constants & Types ---
+
+const BOARD_SIZE = 8;
+
+const PIECE_TYPES = {
+  p: { name: 'Pawn', value: 1, whiteName: 'Poké Ball', blackName: 'Rattata' },
+  r: { name: 'Rook', value: 5, whiteName: 'Rhydon', blackName: 'Golem' },
+  n: { name: 'Knight', value: 3, whiteName: 'Rapidash', blackName: 'Zebstrika' },
+  b: { name: 'Bishop', value: 3, whiteName: 'Pikachu', blackName: 'Electabuzz' },
+  q: { name: 'Queen', value: 9, whiteName: 'Charizard', blackName: 'Mewtwo' },
+  k: { name: 'King', value: 100, whiteName: 'Trainer Ash', blackName: 'Boss Giovanni' },
+};
+
+const INITIAL_BOARD_SETUP = [
+  ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'],
+  ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'],
+  Array(8).fill(null),
+  Array(8).fill(null),
+  Array(8).fill(null),
+  Array(8).fill(null),
+  ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'],
+  ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'],
+];
+
+// --- Helper Functions ---
+
+const getPieceName = (type, color) => {
+  if (!type) return '';
+  return color === 'w' ? PIECE_TYPES[type].whiteName : PIECE_TYPES[type].blackName;
+};
+
+const isOpponent = (p1, p2) => {
+  return p1 && p2 && p1.color !== p2.color;
+};
+
+// --- SVG Icons for Pieces ---
+
+const PieceIcon = ({ type, color }) => {
+  const isWhite = color === 'w';
+  const fill = isWhite ? '#ef4444' : '#7e22ce'; // Red for trainer, Purple for wild/shadow
+  const stroke = isWhite ? '#fff' : '#e9d5ff';
+  
+  // Common style props
+  const props = {
+    className: `w-4/5 h-4/5 drop-shadow-md transition-transform duration-200 ${isWhite ? 'hover:scale-110' : ''}`,
+    fill: fill,
+    stroke: isWhite ? '#000' : '#fff',
+    strokeWidth: "1.5",
+    viewBox: "0 0 24 24"
+  };
+
+  if (type === 'p' && isWhite) {
+    // Pokeball for White Pawn
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="10" strokeWidth="2" fill="white" />
+        <path d="M2 12h20" strokeWidth="2" stroke="black" />
+        <path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" fill="white" stroke="black" strokeWidth="2" />
+        <circle cx="12" cy="12" r="2" fill="#ef4444" stroke="none" />
+        <path d="M2 12a10 10 0 0 1 20 0" fill="#ef4444" fillOpacity="0.8" stroke="none" />
+      </svg>
+    );
+  }
+
+  if (type === 'p' && !isWhite) {
+    // Simple Monster/Rattata Blob
+    return (
+      <svg {...props} fill="currentColor" stroke="none">
+         <path d="M12 2C8 2 4 5 4 10c0 4 3 7 3 9h10c0-2 3-5 3-9c0-5-4-8-8-8z" fill="#7e22ce" />
+         <circle cx="9" cy="8" r="1" fill="white" />
+         <circle cx="15" cy="8" r="1" fill="white" />
+         <path d="M10 12l2 1l2-1" stroke="white" strokeWidth="2" fill="none" />
+         <path d="M4 6l-2-2 M20 6l2-2" stroke="#7e22ce" strokeWidth="3" />
+      </svg>
+    );
+  }
+
+  // Icons mapping for other pieces (Abstracted Chess Shapes with "Pokemon" flair)
+  switch (type) {
+    case 'r': // Rook - Castle/Rock
+      return (
+        <svg {...props}>
+          <path d="M4 22h16v-4l-2-2v-6l2-2v-4h-4l-2 2h-4l-2-2h-4v4l2 2v6l-2 2z" />
+          <path d="M8 6v4" stroke={stroke} strokeWidth="2" />
+          <path d="M16 6v4" stroke={stroke} strokeWidth="2" />
+        </svg>
+      );
+    case 'n': // Knight - Horse
+      return (
+        <svg {...props}>
+          <path d="M19 4c-2-2-5-2-7 0c-3 3-5 4-5 9c0 4 3 7 7 7h5v-5c0-4 2-6 3-8c-1-2-2-3-3-3z" />
+          <circle cx="14" cy="9" r="1" fill={stroke} />
+        </svg>
+      );
+    case 'b': // Bishop - Hat/Bolt
+      return (
+        <svg {...props}>
+          <path d="M12 2L5 10h4v12h6V10h4L12 2z" />
+          <path d="M12 7l-2 4h4l-2 4" stroke={stroke} strokeWidth="2" fill="none" />
+        </svg>
+      );
+    case 'q': // Queen - Crown
+      return (
+        <svg {...props}>
+          <path d="M12 2l3 5l5-2l-2 8h-12l-2-8l5 2zM6 22h12v-7H6z" />
+          <circle cx="12" cy="18" r="2" fill={stroke} />
+        </svg>
+      );
+    case 'k': // King - Cross/Hat
+      return (
+        <svg {...props}>
+          <path d="M12 2v4M9 4h6" strokeWidth="3" stroke={fill} />
+          <path d="M6 8l6-2l6 2v6c0 5-6 8-6 8s-6-3-6-8z" />
+          <path d="M12 11v5" stroke={stroke} strokeWidth="2" />
+          <path d="M10 13h4" stroke={stroke} strokeWidth="2" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+};
+
+// --- Game Logic ---
+
+export default function App() {
+  // Board is 8x8. Objects: { type: 'p', color: 'w' } or null
+  const [board, setBoard] = useState([]);
+  const [turn, setTurn] = useState('w'); // 'w' or 'b'
+  const [selectedPos, setSelectedPos] = useState(null);
+  const [validMoves, setValidMoves] = useState([]);
+  const [capturedWhite, setCapturedWhite] = useState([]);
+  const [capturedBlack, setCapturedBlack] = useState([]); // The Pokedex
+  const [gameLog, setGameLog] = useState(["Welcome, Trainer! Catch 'em all!"]);
+  const [gameOver, setGameOver] = useState(null); // 'w', 'b', or 'draw'
+
+  // Initialize Game
+  useEffect(() => {
+    resetGame();
+  }, []);
+
+  const resetGame = () => {
+    const newBoard = Array(8).fill(null).map(() => Array(8).fill(null));
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const type = INITIAL_BOARD_SETUP[r][c];
+        if (type) {
+          const color = r < 2 ? 'b' : 'w';
+          newBoard[r][c] = { type, color };
+        }
+      }
+    }
+    setBoard(newBoard);
+    setTurn('w');
+    setSelectedPos(null);
+    setValidMoves([]);
+    setCapturedWhite([]);
+    setCapturedBlack([]);
+    setGameLog(["New Game Started! You are Red (White pieces)."]);
+    setGameOver(null);
+  };
+
+  const addLog = (msg) => {
+    setGameLog(prev => [msg, ...prev].slice(0, 50));
+  };
+
+  // --- Move Validation Engine ---
+
+  const getValidMoves = (r, c, currentBoard, checkCheck = true) => {
+    const piece = currentBoard[r][c];
+    if (!piece) return [];
+    
+    let moves = [];
+    const directions = {
+      straight: [[-1, 0], [1, 0], [0, -1], [0, 1]],
+      diagonal: [[-1, -1], [-1, 1], [1, -1], [1, 1]],
+      knight: [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]
+    };
+
+    const addMove = (tr, tc) => {
+      if (tr >= 0 && tr < 8 && tc >= 0 && tc < 8) {
+        const target = currentBoard[tr][tc];
+        if (!target || target.color !== piece.color) {
+          moves.push({ r: tr, c: tc });
+        }
+      }
+    };
+
+    const scanDirection = (dirs, singleStep = false) => {
+      dirs.forEach(([dr, dc]) => {
+        let tr = r + dr;
+        let tc = c + dc;
+        while (tr >= 0 && tr < 8 && tc >= 0 && tc < 8) {
+          const target = currentBoard[tr][tc];
+          if (!target) {
+            moves.push({ r: tr, c: tc });
+            if (singleStep) break;
+          } else {
+            if (target.color !== piece.color) moves.push({ r: tr, c: tc });
+            break;
+          }
+          tr += dr;
+          tc += dc;
+        }
+      });
+    };
+
+    if (piece.type === 'p') {
+      const forward = piece.color === 'w' ? -1 : 1;
+      // Move 1
+      if (!currentBoard[r + forward]?.[c]) {
+        moves.push({ r: r + forward, c });
+        // Move 2 (start)
+        const startRow = piece.color === 'w' ? 6 : 1;
+        if (r === startRow && !currentBoard[r + forward * 2]?.[c]) {
+          moves.push({ r: r + forward * 2, c });
+        }
+      }
+      // Captures
+      [[forward, -1], [forward, 1]].forEach(([dr, dc]) => {
+        const tr = r + dr, tc = c + dc;
+        if (tr >= 0 && tr < 8 && tc >= 0 && tc < 8) {
+          const target = currentBoard[tr][tc];
+          if (target && target.color !== piece.color) {
+            moves.push({ r: tr, c: tc });
+          }
+        }
+      });
+    } else if (piece.type === 'r') {
+      scanDirection(directions.straight);
+    } else if (piece.type === 'n') {
+      directions.knight.forEach(([dr, dc]) => addMove(r + dr, c + dc));
+    } else if (piece.type === 'b') {
+      scanDirection(directions.diagonal);
+    } else if (piece.type === 'q') {
+      scanDirection([...directions.straight, ...directions.diagonal]);
+    } else if (piece.type === 'k') {
+      scanDirection([...directions.straight, ...directions.diagonal], true);
+    }
+
+    // Filter moves that leave king in check (Basic Check Logic)
+    if (checkCheck) {
+      moves = moves.filter(m => {
+        const tempBoard = currentBoard.map(row => [...row]);
+        tempBoard[m.r][m.c] = tempBoard[r][c];
+        tempBoard[r][c] = null;
+        return !isKingInCheck(piece.color, tempBoard);
+      });
+    }
+
+    return moves;
+  };
+
+  const findKing = (color, currentBoard) => {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = currentBoard[r][c];
+        if (p && p.type === 'k' && p.color === color) return { r, c };
+      }
+    }
+    return null; // Should not happen in valid game
+  };
+
+  const isKingInCheck = (color, currentBoard) => {
+    const kingPos = findKing(color, currentBoard);
+    if (!kingPos) return false;
+
+    // Check all opponent pieces to see if they can attack kingPos
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = currentBoard[r][c];
+        if (p && p.color !== color) {
+          const moves = getValidMoves(r, c, currentBoard, false); // No recursive check
+          if (moves.some(m => m.r === kingPos.r && m.c === kingPos.c)) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // --- Interaction ---
+
+  const handleSquareClick = (r, c) => {
+    if (gameOver) return;
+    if (turn !== 'w') return; // Wait for AI
+
+    const clickedPiece = board[r][c];
+    const isFriendly = clickedPiece?.color === 'w';
+
+    // Select Piece
+    if (isFriendly) {
+      setSelectedPos({ r, c });
+      setValidMoves(getValidMoves(r, c, board));
+      return;
+    }
+
+    // Move Piece
+    if (selectedPos) {
+      const isMoveValid = validMoves.some(m => m.r === r && m.c === c);
+      if (isMoveValid) {
+        executeMove(selectedPos, { r, c });
+      } else {
+        setSelectedPos(null);
+        setValidMoves([]);
+      }
+    }
+  };
+
+  const executeMove = (from, to) => {
+    const movingPiece = board[from.r][from.c];
+    const targetPiece = board[to.r][to.c];
+    const newBoard = board.map(row => [...row]);
+
+    // Handle Capture
+    if (targetPiece) {
+      if (targetPiece.color === 'b') {
+        setCapturedBlack(prev => [...prev, targetPiece.type]);
+        addLog(`Caught Wild ${getPieceName(targetPiece.type, 'b')}!`);
+      } else {
+        setCapturedWhite(prev => [...prev, targetPiece.type]);
+        addLog(`Your ${getPieceName(targetPiece.type, 'w')} fainted!`);
+      }
+    }
+
+    // Move
+    newBoard[to.r][to.c] = movingPiece;
+    newBoard[from.r][from.c] = null;
+
+    // Pawn Promotion (Auto-Queen for simplicity)
+    if (movingPiece.type === 'p') {
+        if ((movingPiece.color === 'w' && to.r === 0) || (movingPiece.color === 'b' && to.r === 7)) {
+            newBoard[to.r][to.c] = { ...movingPiece, type: 'q' };
+            addLog(`${movingPiece.color === 'w' ? 'Your' : 'Wild'} Pawn evolved into ${getPieceName('q', movingPiece.color)}!`);
+        }
+    }
+
+    setBoard(newBoard);
+    setSelectedPos(null);
+    setValidMoves([]);
+    
+    // Check Win Condition
+    if (targetPiece && targetPiece.type === 'k') {
+      setGameOver(movingPiece.color);
+      addLog(movingPiece.color === 'w' ? "Checkmate! You defeated Giovanni!" : "Checkmate! You blacked out!");
+      return;
+    }
+
+    // Switch Turn
+    const nextTurn = turn === 'w' ? 'b' : 'w';
+    setTurn(nextTurn);
+  };
+
+  // --- AI Logic ---
+
+  useEffect(() => {
+    if (turn === 'b' && !gameOver) {
+      const timer = setTimeout(() => {
+        makeAiMove();
+      }, 500 + Math.random() * 500); // Small delay for realism
+      return () => clearTimeout(timer);
+    }
+  }, [turn, gameOver]);
+
+  const makeAiMove = () => {
+    const allMoves = [];
+    
+    // 1. Gather all possible moves for Black
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (p && p.color === 'b') {
+          const moves = getValidMoves(r, c, board);
+          moves.forEach(m => {
+            allMoves.push({ from: {r, c}, to: m, value: 0 });
+          });
+        }
+      }
+    }
+
+    if (allMoves.length === 0) {
+      // Stalemate or Checkmate (if King in check)
+      if (isKingInCheck('b', board)) {
+          setGameOver('w');
+          addLog("Wild Pokémon have no moves left! You win!");
+      } else {
+          setGameOver('draw');
+          addLog("Stalemate! It's a draw.");
+      }
+      return;
+    }
+
+    // 2. Score moves
+    allMoves.forEach(move => {
+      const target = board[move.to.r][move.to.c];
+      if (target) {
+        // High priority for captures
+        move.value += (PIECE_TYPES[target.type].value * 10);
+      }
+      // Slight bias for moving forward/center
+      move.value += (move.to.r > move.from.r ? 1 : 0);
+      // Randomness
+      move.value += Math.random() * 2;
+    });
+
+    // 3. Sort and pick best
+    allMoves.sort((a, b) => b.value - a.value);
+    
+    // Pick top move (or one of top 3 to add variety if many good moves exist)
+    const selectedMove = allMoves[0]; 
+    executeMove(selectedMove.from, selectedMove.to);
+  };
+
+
+  // --- Render Helpers ---
+  
+  const getSquareColor = (r, c) => {
+    const isBlack = (r + c) % 2 === 1;
+    if (selectedPos && selectedPos.r === r && selectedPos.c === c) return 'bg-yellow-200 ring-4 ring-yellow-400 z-10'; // Selected
+    
+    // Highlight Valid Moves
+    const isValid = validMoves.some(m => m.r === r && m.c === c);
+    if (isValid) {
+        const isCapture = board[r][c] !== null;
+        return isCapture ? 'bg-red-300 ring-2 ring-red-500' : 'bg-green-300 ring-2 ring-green-500';
+    }
+
+    return isBlack ? 'bg-green-700' : 'bg-green-200';
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center p-4 font-sans">
+      <div className="max-w-6xl w-full flex flex-col md:flex-row gap-6 items-start">
+        
+        {/* Left Panel: Game Info & Log */}
+        <div className="w-full md:w-1/4 flex flex-col gap-4">
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-xl">
+            <h1 className="text-2xl font-bold text-yellow-400 mb-2 flex items-center gap-2">
+              <Sword className="w-6 h-6" /> Poké-Chess
+            </h1>
+            <p className="text-sm text-slate-400 mb-4">
+              Capture Wild Pokémon (Black) to add them to your Pokédex!
+            </p>
+            
+            <div className="flex items-center justify-between bg-slate-700 p-3 rounded-lg mb-4">
+              <div>
+                <span className="text-xs uppercase tracking-wider text-slate-400">Current Turn</span>
+                <div className={`font-bold text-lg ${turn === 'w' ? 'text-red-400' : 'text-purple-400'}`}>
+                  {gameOver ? "GAME OVER" : (turn === 'w' ? "Your Turn" : "Wild Turn")}
+                </div>
+              </div>
+              {turn === 'w' && !gameOver && <div className="w-3 h-3 bg-red-500 rounded-full animate-ping"></div>}
+            </div>
+
+            <button 
+              onClick={resetGame}
+              className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white py-2 px-4 rounded-lg transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" /> Reset Game
+            </button>
+          </div>
+
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-xl flex-1 max-h-[300px] flex flex-col">
+            <h2 className="text-lg font-semibold text-slate-200 mb-2 flex items-center gap-2">
+              <Scroll className="w-4 h-4" /> Battle Log
+            </h2>
+            <div className="overflow-y-auto flex-1 space-y-2 pr-2 scrollbar-thin scrollbar-thumb-slate-600">
+              {gameLog.map((log, i) => (
+                <div key={i} className="text-sm border-b border-slate-700 pb-1 text-slate-300">
+                  {log}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Center: Board */}
+        <div className="flex-shrink-0 relative group">
+          <div className="bg-slate-800 p-2 rounded-lg border-4 border-slate-700 shadow-2xl">
+             <div className="grid grid-cols-8 grid-rows-8 w-[320px] h-[320px] sm:w-[480px] sm:h-[480px] md:w-[560px] md:h-[560px]">
+              {board.map((row, r) => 
+                row.map((piece, c) => (
+                  <div 
+                    key={`${r}-${c}`}
+                    onClick={() => handleSquareClick(r, c)}
+                    className={`
+                      relative flex items-center justify-center cursor-pointer select-none
+                      ${getSquareColor(r, c)}
+                    `}
+                  >
+                    {/* Rank/File Labels (Optional for clarity) */}
+                    {c === 0 && r % 2 === 0 && <span className="absolute left-0.5 top-0.5 text-[10px] text-green-900 font-bold opacity-50">{8-r}</span>}
+                    {r === 7 && c % 2 === 1 && <span className="absolute right-0.5 bottom-0 text-[10px] text-green-900 font-bold opacity-50">{String.fromCharCode(97+c)}</span>}
+                    
+                    {/* The Piece */}
+                    {piece && (
+                      <PieceIcon type={piece.type} color={piece.color} />
+                    )}
+
+                    {/* Valid Move Marker dot */}
+                    {validMoves.some(m => m.r === r && m.c === c) && !piece && (
+                        <div className="absolute w-3 h-3 bg-green-900 rounded-full opacity-30" />
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+          
+          {gameOver && (
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center rounded-lg z-50">
+               <div className="bg-white text-slate-900 p-8 rounded-2xl shadow-2xl text-center transform scale-110">
+                 <h2 className="text-4xl font-black mb-2 uppercase tracking-tighter">
+                   {gameOver === 'w' ? 'Victory!' : 'Defeat!'}
+                 </h2>
+                 <p className="text-lg mb-6 font-medium text-slate-600">
+                    {gameOver === 'w' ? 'You became the Champion!' : 'You blacked out and rushed to the center.'}
+                 </p>
+                 <button onClick={resetGame} className="bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform hover:-translate-y-1">
+                    Play Again
+                 </button>
+               </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Panel: Pokedex & Graveyard */}
+        <div className="w-full md:w-1/4 flex flex-col gap-4">
+          
+          {/* Captured Enemies (Pokedex) */}
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-xl min-h-[200px]">
+            <h2 className="text-lg font-bold text-purple-400 mb-3 flex items-center gap-2">
+              <Trophy className="w-5 h-5" /> Pokédex (Caught)
+            </h2>
+            {capturedBlack.length === 0 ? (
+               <p className="text-slate-500 italic text-sm text-center py-8">No Pokémon caught yet.</p>
+            ) : (
+              <div className="grid grid-cols-5 gap-2">
+                {capturedBlack.map((type, i) => (
+                  <div key={i} title={PIECE_TYPES[type].blackName} className="bg-slate-700 p-1 rounded hover:bg-slate-600 transition-colors">
+                     <PieceIcon type={type} color="b" />
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 text-xs text-right text-slate-500">
+              Total: {capturedBlack.length}
+            </div>
+          </div>
+
+          {/* Lost Friendly Pieces */}
+          <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-xl opacity-80">
+            <h2 className="text-lg font-bold text-red-400 mb-3 flex items-center gap-2">
+              <Skull className="w-5 h-5" /> Fainted Team
+            </h2>
+            <div className="grid grid-cols-6 gap-2">
+                {capturedWhite.map((type, i) => (
+                  <div key={i} title={PIECE_TYPES[type].whiteName} className="w-6 h-6 opacity-50 grayscale">
+                     <PieceIcon type={type} color="w" />
+                  </div>
+                ))}
+            </div>
+          </div>
+
+          <div className="bg-blue-900/30 p-4 rounded-xl border border-blue-800/50 text-xs text-blue-200">
+             <h3 className="font-bold mb-1">Type Matchups (Keys)</h3>
+             <ul className="space-y-1">
+                 <li className="flex justify-between"><span>Pawn</span> <span className="opacity-70">Pokéball / Rattata</span></li>
+                 <li className="flex justify-between"><span>Knight</span> <span className="opacity-70">Rapidash / Zebstrika</span></li>
+                 <li className="flex justify-between"><span>Bishop</span> <span className="opacity-70">Pikachu / Electabuzz</span></li>
+                 <li className="flex justify-between"><span>Rook</span> <span className="opacity-70">Rhydon / Golem</span></li>
+                 <li className="flex justify-between"><span>Queen</span> <span className="opacity-70">Charizard / Mewtwo</span></li>
+             </ul>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  );
+}
